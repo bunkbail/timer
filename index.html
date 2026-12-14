@@ -7,7 +7,7 @@
     <!-- Stylish Blue Clock Favicon -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%233b82f6'%3E%3Cpath d='M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z'/%3E%3C/svg%3E">
     <!-- NoSleep.js Fallback -->
-    <script src="https://richtr.github.io/NoSleep.js/dist/NoSleep.min.js"></script>
+    <script src="lib/NoSleep.min.js"></script>
     <style>
         :root {
             --bg-color: #0b1019;
@@ -36,14 +36,14 @@
             display: flex;
             width: 100%;
             max-width: 750px;
-            height: 100vh;
+            height: 100dvh;
             max-height: 650px;
             background-color: var(--bg-color);
         }
 
         /* --- SIDEBAR --- */
         .sidebar {
-            width: 110px;
+            width: clamp(64px, 18vw, 110px);
             background-color: transparent;
             display: flex;
             flex-direction: column;
@@ -57,8 +57,9 @@
             background: transparent;
             border: none;
             color: var(--text-muted);
-            width: 80px;
-            height: 80px;
+            padding: 0;
+            width: clamp(52px, 15vw, 80px);
+            height: clamp(52px, 15vw, 80px);
             border-radius: 16px;
             cursor: pointer;
             display: flex;
@@ -87,7 +88,8 @@
         /* --- MAIN CONTENT --- */
         .main-content {
             flex: 1;
-            padding: 20px;
+            min-width: 0;
+            padding: clamp(8px, 2vw, 20px);
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -107,8 +109,9 @@
         /* --- SETTINGS BAR --- */
         .settings-bar {
             display: flex;
-            gap: 15px;
-            margin-bottom: 30px;
+            flex-wrap: wrap;
+            gap: clamp(8px, 2vw, 15px);
+            margin-bottom: clamp(12px, 3vh, 30px);
             align-items: center;
             width: 100%;
             justify-content: center;
@@ -193,16 +196,17 @@
         .timer-layout {
             display: flex;
             align-items: center;
-            gap: 20px;
-            margin-bottom: 30px;
+            gap: clamp(6px, 2vw, 20px);
+            margin-bottom: clamp(12px, 3vh, 30px);
         }
 
         .adjust-btn {
             background: var(--card-bg);
             border: 1px solid var(--track-color);
             color: var(--text-muted);
-            width: 45px;
-            height: 45px;
+            padding: 0;
+            width: clamp(32px, 9vw, 45px);
+            height: clamp(32px, 9vw, 45px);
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -218,8 +222,10 @@
         /* --- CIRCULAR PROGRESS BAR --- */
         .timer-circle {
             position: relative;
-            width: 360px;
-            height: 360px;
+            width: min(54vw, 52vh, 360px);
+            aspect-ratio: 1;
+            height: auto;
+            flex-shrink: 0;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -260,7 +266,7 @@
         }
 
         .timer-display {
-            font-size: 4.5rem;
+            font-size: clamp(2rem, 9vw, 4.5rem);
             font-weight: 300;
             font-variant-numeric: tabular-nums;
             color: var(--text-main);
@@ -289,8 +295,8 @@
             border: none;
             border-bottom: 2px solid var(--track-color);
             color: var(--primary-blue);
-            font-size: 3.5rem;
-            width: 80px;
+            font-size: clamp(1.75rem, 7vw, 3.5rem);
+            width: clamp(44px, 12vw, 80px);
             text-align: center;
             outline: none;
             transition: border-color 0.2s;
@@ -321,7 +327,7 @@
         }
 
         .colon {
-            font-size: 3rem;
+            font-size: clamp(1.25rem, 5vw, 3rem);
             color: var(--text-muted);
             margin-bottom: 20px;
             opacity: 0.5;
@@ -571,26 +577,24 @@
 
         // --- AUDIO SOURCES ---
         const SOUNDS = {
-            flute: "https://assets.mixkit.co/active_storage/sfx/2317/2317.wav",
-            loud_alarm: "https://assets.mixkit.co/active_storage/sfx/2869/2869.wav",
-            fire_alarm: "https://assets.mixkit.co/active_storage/sfx/995/995.wav",
-            church_bell: "https://assets.mixkit.co/active_storage/sfx/603/603.wav",
-            alert_alarm: "https://assets.mixkit.co/active_storage/sfx/1005/1005.wav",
-            emergency_alarm: "https://assets.mixkit.co/active_storage/sfx/1000/1000.wav",
-            rooster: "https://assets.mixkit.co/active_storage/sfx/2462/2462.wav"
+            flute: "sounds/flute.wav",
+            loud_alarm: "sounds/loud_alarm.wav",
+            fire_alarm: "sounds/fire_alarm.wav",
+            church_bell: "sounds/church_bell.wav",
+            alert_alarm: "sounds/alert_alarm.wav",
+            emergency_alarm: "sounds/emergency_alarm.wav",
+            rooster: "sounds/rooster.wav"
         };
 
         // --- VARIABLES ---
         let totalSeconds = 0; 
         let remainingSeconds = 0;
+        let endTimestamp = 0;
         let isRunning = false;
         let isInputMode = false;
-        let activeAlarmLoop = null; 
         let masterVolume = 1.0; 
         
         let isPreviewing = false;
-        const audioPlayer = new Audio();
-        audioPlayer.preload = "auto";
 
         let scheduledAlarmTime = null; 
         let isAlarmClockRinging = false;
@@ -601,6 +605,7 @@
         let sentinel = null;
         let noSleep = null;
         let wakeLockWanted = false;   // intent: timer/alarm wants the screen awake
+        let wakeLockPending = false;  // a request is in flight
 
         const radius = progressRing.r.baseVal.value;
         const circumference = radius * 2 * Math.PI;
@@ -612,96 +617,117 @@
         alarmProgressRing.style.strokeDashoffset = 0;
 
         // --- AUDIO ENGINE ---
+        // One element per role, so stopping a ring or starting the timer cannot cut the
+        // sound that belongs to another role.
+        function makePlayer() {
+            const player = new Audio();
+            player.preload = 'auto';
+            return player;
+        }
+
+        const previewPlayer = makePlayer();
+        const timerRingPlayer = makePlayer();
+        const clockRingPlayer = makePlayer();
+        const players = [previewPlayer, timerRingPlayer, clockRingPlayer];
+
+        function setSource(player) {
+            const src = SOUNDS[soundSelect.value];
+            if (player.getAttribute('src') !== src) player.src = src;
+        }
+
         function initAudio() {
             masterVolume = parseFloat(volumeSlider.value);
-            if (audioPlayer.src !== SOUNDS[soundSelect.value]) {
-                audioPlayer.src = SOUNDS[soundSelect.value];
-            }
-            audioPlayer.volume = masterVolume;
+            players.forEach(player => {
+                player.volume = masterVolume;
+                setSource(player);
+            });
         }
 
         function switchSound() {
-            const wasPlaying = isPreviewing;
-            if (wasPlaying) stopAudio();
-            audioPlayer.src = SOUNDS[soundSelect.value];
-            audioPlayer.load();
-            if (wasPlaying) togglePreview(); 
+            if (!isPreviewing) return;
+            stopPreview();
+            startPreview();
         }
 
-        function playSound() {
-            audioPlayer.currentTime = 0;
-            audioPlayer.volume = masterVolume;
-            const playPromise = audioPlayer.play();
+        function playSound(player) {
+            setSource(player);
+            player.currentTime = 0;
+            player.volume = masterVolume;
+            const playPromise = player.play();
             if (playPromise !== undefined) {
                 playPromise.catch(error => { console.error("Playback failed", error); });
             }
         }
 
-        function stopAudio() {
-            audioPlayer.pause();
-            audioPlayer.currentTime = 0;
-            if (isPreviewing) {
-                isPreviewing = false;
-                previewBtn.textContent = '▶';
-            }
+        function stopPlayer(player) {
+            player.pause();
+            player.currentTime = 0;
         }
 
         function unlockAudio() {
-            const originalVol = audioPlayer.volume;
-            audioPlayer.volume = 0; 
-            audioPlayer.play().then(() => {
-                audioPlayer.pause();
-                audioPlayer.currentTime = 0;
-                audioPlayer.volume = originalVol; 
-            }).catch(() => {});
+            [timerRingPlayer, clockRingPlayer].forEach(player => {
+                player.volume = 0; 
+                player.play().then(() => {
+                    player.pause();
+                    player.currentTime = 0;
+                    player.volume = masterVolume; 
+                }).catch(() => {});
+            });
+        }
+
+        function startPreview() {
+            isPreviewing = true;
+            previewBtn.textContent = '■';
+            playSound(previewPlayer);
+            previewPlayer.onended = () => stopPreview();
+        }
+
+        function stopPreview() {
+            isPreviewing = false;
+            previewBtn.textContent = '▶';
+            previewPlayer.onended = null;
+            stopPlayer(previewPlayer);
         }
 
         function togglePreview() {
-            if (isPreviewing) { stopAudio(); } else {
-                isPreviewing = true;
-                previewBtn.textContent = '■';
-                playSound();
-                audioPlayer.onended = () => {
-                    isPreviewing = false;
-                    previewBtn.textContent = '▶';
-                    audioPlayer.onended = null;
-                };
-            }
+            if (isPreviewing) stopPreview(); else startPreview();
         }
 
-        function startAlarmLoop(buttonEl, resetCallback) {
-            playSound();
+        // One ring per source: each owns its interval, its player and the button that
+        // stops it, so stopping one source cannot stop the other.
+        const rings = {
+            timer: { player: timerRingPlayer, button: startBtn, reset: resetTimer, interval: null },
+            clock: { player: clockRingPlayer, button: setAlarmBtn, reset: resetAlarmClock, interval: null }
+        };
+
+        function isRinging() {
+            return rings.timer.interval !== null || rings.clock.interval !== null;
+        }
+
+        function startRing(ring) {
+            playSound(ring.player);
             acquireWakeLock(); // Keep the screen on while the alarm is ringing
-            activeAlarmLoop = setInterval(() => { playSound(); }, 3000);
-            buttonEl.classList.add('alarm-ringing');
-            buttonEl.onclick = resetCallback; 
+            if (ring.interval === null) {
+                ring.interval = setInterval(() => { playSound(ring.player); }, 3000);
+            }
+            ring.button.classList.add('alarm-ringing');
+            ring.button.onclick = ring.reset;
+            updateTitle();
         }
 
-        function stopAlarmLoop() {
-            if (activeAlarmLoop) {
-                clearInterval(activeAlarmLoop);
-                activeAlarmLoop = null;
-            }
-            stopAudio();
-            // Release the wake lock only if nothing else still needs it
-            if (!isRunning && !scheduledAlarmTime) releaseWakeLock();
+        function stopRing(ring) {
+            if (ring.interval === null) return;
+            clearInterval(ring.interval);
+            ring.interval = null;
+            stopPlayer(ring.player);
+            releaseWakeLockIfIdle();
+            updateTitle();
         }
 
         // --- WAKE LOCK & NOSLEEP (native Screen Wake Lock API + NoSleep.js fallback) ---
         async function enableFallback() {
             try {
-                if (!noSleep) {
-                    if (typeof NoSleep === 'undefined') {
-                        await new Promise((resolve, reject) => {
-                            const s = document.createElement('script');
-                            s.src = 'https://richtr.github.io/NoSleep.js/dist/NoSleep.min.js';
-                            s.onload = resolve;
-                            s.onerror = reject;
-                            document.head.appendChild(s);
-                        });
-                    }
-                    noSleep = new NoSleep();
-                }
+                if (!noSleep) noSleep = new NoSleep();
                 noSleep.enable();
                 console.info('Wake Lock active (NoSleep fallback)');
                 return true;
@@ -712,7 +738,8 @@
         }
 
         async function requestWakeLock() {
-            if (!wakeLockWanted) return;
+            if (!wakeLockWanted || wakeLockPending) return;
+            wakeLockPending = true;
             try {
                 // 1. Prefer native screen Wake Lock API
                 if ('wakeLock' in navigator) {
@@ -744,12 +771,19 @@
                 }
             } catch (e) {
                 console.error('requestWakeLock error', e);
+            } finally {
+                wakeLockPending = false;
             }
         }
 
         function acquireWakeLock() {
             wakeLockWanted = true;
             requestWakeLock();
+        }
+
+        function releaseWakeLockIfIdle() {
+            if (isRunning || isRinging() || scheduledAlarmTime) return;
+            releaseWakeLock();
         }
 
         function releaseWakeLock() {
@@ -764,6 +798,7 @@
 
         // --- SIDEBAR TAB LOGIC ---
         function switchTab(tab) {
+            exitInputMode();
             if (tab === 'timer') {
                 tabTimer.classList.add('active');
                 tabAlarm.classList.remove('active');
@@ -787,6 +822,13 @@
             const s = totalSecs % 60;
             if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
             return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateTitle() {
+            if (rings.clock.interval !== null) document.title = "⏰ Alarm Ringing!";
+            else if (rings.timer.interval !== null) document.title = "Time's Up!";
+            else if (isRunning) document.title = `(${formatTime(remainingSeconds)}) Focus`;
+            else document.title = 'Focus Timer & Alarm';
         }
 
         // --- ALARM CLOCK LOGIC ---
@@ -821,9 +863,9 @@
             alarmProgressRing.style.strokeDashoffset = circumference;
             alarmStatus.textContent = "ALARM RINGING!";
             alarmStatus.style.color = "#ef4444";
-            startAlarmLoop(setAlarmBtn, resetAlarmClock);
+            startRing(rings.clock);
             setAlarmBtn.innerHTML = `<svg class="btn-icon" viewBox="0 0 24 24">${ICON_STOP}</svg> Stop`;
-            document.title = "⏰ Alarm Ringing!";
+            switchTab('alarm');
         }
 
         function setAlarmClock() {
@@ -866,13 +908,14 @@
         }
 
         function resetAlarmClock() {
-            stopAlarmLoop();
+            stopRing(rings.clock);
+            releaseWakeLockIfIdle();
             isAlarmClockRinging = false;
             setAlarmBtn.classList.remove('alarm-ringing');
             setAlarmBtn.textContent = 'Set Alarm';
             setAlarmBtn.style.backgroundColor = '';
             setAlarmBtn.onclick = setAlarmClock;
-            document.title = 'Focus Timer & Alarm';
+            updateTitle();
             
             if (scheduledAlarmTime) {
                 alarmStatus.textContent = `Alarm set for ${scheduledAlarmTime}`;
@@ -908,11 +951,9 @@
             display.textContent = formatTime(remainingSeconds);
             const percent = totalSeconds === 0 ? 0 : ((totalSeconds - remainingSeconds) / totalSeconds) * 100;
             setProgress(percent);
-            
-            if (isRunning) document.title = `(${formatTime(remainingSeconds)}) Focus`;
-            else if (!isAlarmClockRinging) document.title = 'Focus Timer & Alarm';
+            updateTitle();
 
-            if (isRunning || activeAlarmLoop) {
+            if (isRunning || isRinging()) {
                 display.classList.remove('editable');
                 display.classList.add('locked');
             } else {
@@ -922,30 +963,29 @@
         }
 
         function adjustTime(seconds) {
+            if (isRinging()) return;
             const hasNotStarted = (totalSeconds === remainingSeconds);
             remainingSeconds += seconds;
             if (remainingSeconds < 0) remainingSeconds = 0;
 
             if (hasNotStarted) {
                 totalSeconds = remainingSeconds;
-            } else {
-                if (remainingSeconds > totalSeconds) {
-                    totalSeconds = remainingSeconds;
-                }
+            } else if (remainingSeconds > totalSeconds) {
+                totalSeconds = remainingSeconds;
             }
-            updateDisplay();
+            if (isRunning) endTimestamp = Date.now() + remainingSeconds * 1000;
+            exitInputMode();
         }
 
         function finishTimer() {
             stopTimer(false); 
             remainingSeconds = 0;
+            startRing(rings.timer);
+            switchTab('timer');
             updateDisplay();
-            startAlarmLoop(startBtn, resetTimer);
             
             playIcon.innerHTML = ICON_STOP;
             btnText.textContent = 'Stop';
-            
-            document.title = "Time's Up!";
         }
 
         function startTimer() {
@@ -953,8 +993,10 @@
             if (remainingSeconds === 0 && totalSeconds === 0) { toggleInputMode(); return; }
             if (isRunning) { stopTimer(); return; }
             
+            stopPreview();
             unlockAudio();
             isRunning = true;
+            endTimestamp = Date.now() + remainingSeconds * 1000;
             worker.postMessage('start');
             acquireWakeLock();
             
@@ -968,7 +1010,7 @@
             isRunning = false;
             worker.postMessage('stop');
             // Keep the lock if an alarm loop or a scheduled alarm still needs it
-            if (!activeAlarmLoop && !scheduledAlarmTime) releaseWakeLock();
+            releaseWakeLockIfIdle();
             
             if (manual) {
                 playIcon.innerHTML = ICON_PLAY;
@@ -980,48 +1022,47 @@
 
         function resetTimer() {
             stopTimer(true);
-            stopAlarmLoop();
+            stopRing(rings.timer);
             startBtn.classList.remove('alarm-ringing');
             startBtn.onclick = startTimer;
             totalSeconds = 0;
             remainingSeconds = 0;
-            updateDisplay();
+            exitInputMode();
         }
 
         // --- INPUT LOGIC ---
-        function toggleInputMode() {
-            if (isRunning || activeAlarmLoop) return;
-            isInputMode = !isInputMode;
-            if (isInputMode) {
-                display.style.display = 'none';
-                inputGroup.classList.add('active');
-                inH.value = ''; inM.value = ''; inS.value = '';
-                inM.focus();
-            } else {
-                display.style.display = 'block';
-                inputGroup.classList.remove('active');
-                updateDisplay();
-            }
-        }
-
-        function confirmCustomTime() {
-            const h = parseInt(inH.value) || 0;
-            const m = parseInt(inM.value) || 0;
-            const s = parseInt(inS.value) || 0;
-            const newTotal = (h * 3600) + (m * 60) + s;
-            if (newTotal > 0) { totalSeconds = newTotal; remainingSeconds = totalSeconds; }
+        function exitInputMode() {
             isInputMode = false;
             display.style.display = 'block';
             inputGroup.classList.remove('active');
             updateDisplay();
         }
 
+        function toggleInputMode() {
+            if (isRunning || isRinging()) return;
+            if (isInputMode) { exitInputMode(); return; }
+            isInputMode = true;
+            display.style.display = 'none';
+            inputGroup.classList.add('active');
+            inH.value = ''; inM.value = ''; inS.value = '';
+            inM.focus();
+        }
+
+        function confirmCustomTime() {
+            const h = Math.floor(inH.valueAsNumber) || 0;
+            const m = Math.floor(inM.valueAsNumber) || 0;
+            const s = Math.floor(inS.valueAsNumber) || 0;
+            const newTotal = (h * 3600) + (m * 60) + s;
+            if (newTotal > 0) { totalSeconds = newTotal; remainingSeconds = totalSeconds; }
+            exitInputMode();
+        }
+
         // --- LISTENERS ---
         worker.onmessage = function(e) {
-            if (e.data === 'tick') {
-                if (remainingSeconds > 0) { remainingSeconds--; updateDisplay(); } 
-                else { finishTimer(); }
-            }
+            if (e.data !== 'tick' || !isRunning) return;
+            remainingSeconds = Math.max(0, Math.ceil((endTimestamp - Date.now()) / 1000));
+            updateDisplay();
+            if (remainingSeconds === 0) finishTimer();
         };
 
         startBtn.onclick = startTimer;
@@ -1031,7 +1072,7 @@
 
         volumeSlider.addEventListener('input', (e) => {
             masterVolume = parseFloat(e.target.value);
-            audioPlayer.volume = masterVolume;
+            players.forEach(player => { player.volume = masterVolume; });
         });
         
         display.addEventListener('click', toggleInputMode);
@@ -1040,9 +1081,7 @@
 
         document.querySelectorAll('.preset-btn').forEach(btn => {
             btn.onclick = () => {
-                if (isInputMode) toggleInputMode(); 
-                if (activeAlarmLoop) resetTimer();
-                stopTimer();
+                resetTimer();
                 totalSeconds = parseInt(btn.getAttribute('data-m')) * 60;
                 remainingSeconds = totalSeconds;
                 updateDisplay();
