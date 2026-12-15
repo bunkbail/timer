@@ -967,3 +967,166 @@ test('removed bloat controls are absent from the DOM', async (t) => {
     assert.equal(count, 0, `${sel} should be removed from the DOM, found ${count} element(s)`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Regression: sidebar tab label fit across desktop and mobile viewports
+// ---------------------------------------------------------------------------
+
+async function measureSidebarTab(page, sel) {
+  return page.evaluate((s) => {
+    const btn = document.querySelector(s);
+    if (!btn) return null;
+    const span = btn.querySelector('span');
+    if (!span) return null;
+    const br = btn.getBoundingClientRect();
+    const sr = span.getBoundingClientRect();
+    const bcs = getComputedStyle(btn);
+    const scs = getComputedStyle(span);
+    const hit = document.elementFromPoint((br.left + br.right) / 2, (br.top + br.bottom) / 2);
+    return {
+      label: span.textContent.trim(),
+      br: { left: br.left, right: br.right, top: br.top, bottom: br.bottom, width: br.width, height: br.height },
+      sr: { left: sr.left, right: sr.right, top: sr.top, bottom: sr.bottom, width: sr.width, height: sr.height },
+      spanScrollW: span.scrollWidth,
+      spanClientW: span.clientWidth,
+      spanScrollH: span.scrollHeight,
+      spanClientH: span.clientHeight,
+      spanFontSize: parseFloat(scs.fontSize),
+      spanTextOverflow: scs.textOverflow,
+      btnVisible: bcs.display !== 'none' && bcs.visibility !== 'hidden' && Number(bcs.opacity) !== 0 && br.width > 0 && br.height > 0,
+      hit: !!hit && (hit === btn || btn.contains(hit))
+    };
+  }, sel);
+}
+
+test('sidebar tab labels fit inside every tab on desktop and mobile', async (t) => {
+  const app = await open(t, { viewport: DESKTOP });
+  await app.settle(150);
+
+  const tabs = [
+    ['#tabTimer', 'Timer', '#timerView'],
+    ['#tabAlarm', 'Alarm', '#alarmView'],
+    ['#tabStopwatch', 'Stopwatch', '#stopwatchView']
+  ];
+  const viewports = [
+    { width: 1280, height: 800 },
+    { width: 800, height: 600 },
+    { width: 390, height: 844 },
+    { width: 360, height: 740 },
+    { width: 320, height: 568 }
+  ];
+  const INSET = 2 - 0.25; // 2px minimum inset, with subpixel tolerance
+
+  for (const vp of viewports) {
+    const tag = `${vp.width}x${vp.height}`;
+    const mobile = vp.width <= 640;
+    await app.page.setViewportSize(vp);
+    await app.page.waitForTimeout(120);
+
+    const layout = await app.page.evaluate(() => {
+      const rect = (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const sidebar = document.querySelector('.sidebar');
+      const main = document.querySelector('.main-content');
+      return {
+        innerWidth,
+        innerHeight,
+        sidebar: sidebar ? rect(sidebar) : null,
+        main: main ? rect(main) : null,
+        docScrollW: document.documentElement.scrollWidth,
+        docScrollH: document.documentElement.scrollHeight
+      };
+    });
+
+    assert.ok(layout.sidebar, `${tag}: missing .sidebar`);
+    assert.ok(layout.main, `${tag}: missing .main-content`);
+
+    if (mobile) {
+      assert.ok(
+        layout.sidebar.width > layout.sidebar.height,
+        `${tag}: .sidebar should be horizontal on mobile, got ${layout.sidebar.width.toFixed(1)}x${layout.sidebar.height.toFixed(1)}`
+      );
+      assert.ok(
+        layout.sidebar.top >= layout.innerHeight - layout.sidebar.height - 1,
+        `${tag}: .sidebar should sit at the bottom: top ${layout.sidebar.top.toFixed(1)}, ` +
+          `height ${layout.sidebar.height.toFixed(1)}, viewport ${layout.innerHeight}`
+      );
+      assert.ok(
+        layout.main.bottom <= layout.sidebar.top + 1,
+        `${tag}: .main-content bottom ${layout.main.bottom.toFixed(1)} overlaps .sidebar top ${layout.sidebar.top.toFixed(1)}`
+      );
+      assert.ok(
+        layout.docScrollW <= layout.innerWidth + 1,
+        `${tag}: document scrollWidth ${layout.docScrollW} overflows viewport ${layout.innerWidth}`
+      );
+      assert.ok(
+        layout.docScrollH <= layout.innerHeight + 1,
+        `${tag}: document scrollHeight ${layout.docScrollH} overflows viewport ${layout.innerHeight}`
+      );
+    } else {
+      assert.ok(
+        layout.sidebar.height > layout.sidebar.width,
+        `${tag}: .sidebar should stay vertical on desktop, got ${layout.sidebar.width.toFixed(1)}x${layout.sidebar.height.toFixed(1)}`
+      );
+      assert.ok(
+        layout.sidebar.right <= layout.main.left + 1,
+        `${tag}: .sidebar right ${layout.sidebar.right.toFixed(1)} should be left of .main-content left ${layout.main.left.toFixed(1)}`
+      );
+    }
+
+    const measures = [];
+    for (const [sel, expectedLabel] of tabs) {
+      const m = await measureSidebarTab(app.page, sel);
+      assert.ok(m, `${tag}: missing ${sel} or its label span`);
+      assert.equal(m.label, expectedLabel, `${tag}: ${sel} label should read ${JSON.stringify(expectedLabel)}`);
+      assert.equal(m.btnVisible, true, `${tag}: ${sel} should be visible`);
+      assert.equal(m.hit, true, `${tag}: ${sel} should be clickable (not covered by another element)`);
+      assert.ok(
+        m.sr.left - m.br.left >= INSET &&
+          m.br.right - m.sr.right >= INSET &&
+          m.sr.top - m.br.top >= INSET &&
+          m.br.bottom - m.sr.bottom >= INSET,
+        `${tag}: ${sel} label ${JSON.stringify(m.label)} inset must be >=2px on every side: ` +
+          `left ${(m.sr.left - m.br.left).toFixed(1)}, right ${(m.br.right - m.sr.right).toFixed(1)}, ` +
+          `top ${(m.sr.top - m.br.top).toFixed(1)}, bottom ${(m.br.bottom - m.sr.bottom).toFixed(1)} ` +
+          `(button ${m.br.width.toFixed(1)}x${m.br.height.toFixed(1)}, label ${m.sr.width.toFixed(1)}x${m.sr.height.toFixed(1)})`
+      );
+      assert.ok(
+        m.spanScrollW <= m.spanClientW + 1,
+        `${tag}: ${sel} label ${JSON.stringify(m.label)} overflows horizontally: scrollWidth ${m.spanScrollW} > clientWidth ${m.spanClientW}`
+      );
+      assert.ok(
+        m.spanScrollH <= m.spanClientH + 1,
+        `${tag}: ${sel} label ${JSON.stringify(m.label)} overflows vertically: scrollHeight ${m.spanScrollH} > clientHeight ${m.spanClientH}`
+      );
+      assert.notEqual(
+        m.spanTextOverflow,
+        'ellipsis',
+        `${tag}: ${sel} label ${JSON.stringify(m.label)} must not be truncated with ellipsis`
+      );
+      assert.ok(
+        m.sr.height <= m.spanFontSize * 1.9,
+        `${tag}: ${sel} label ${JSON.stringify(m.label)} appears to wrap (height ${m.sr.height.toFixed(1)}px, font ${m.spanFontSize}px)`
+      );
+      measures.push({ sel, m });
+    }
+
+    if (mobile) {
+      const widths = measures.map(({ m }) => m.br.width);
+      for (const { m } of measures) {
+        assert.ok(
+          Math.abs(m.br.width - widths[0]) <= 0.5,
+          `${tag}: mobile tab widths should be equal within 0.5px: ${JSON.stringify(widths.map((w) => Number(w.toFixed(1))))}`
+        );
+      }
+    }
+
+    for (const [sel, , viewSel] of tabs) {
+      await click(app, sel);
+      await app.settle(100);
+      assert.equal(await visible(app.page, viewSel), true, `${tag}: clicking ${sel} should show ${viewSel}`);
+    }
+  }
+});
