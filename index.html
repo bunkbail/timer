@@ -135,7 +135,7 @@
             align-items: center;
             width: 100%;
             flex: 1;
-            justify-content: center;
+            justify-content: flex-start;
         }
 
         .hidden { display: none !important; }
@@ -310,6 +310,7 @@
             user-select: none;
             transition: color 0.2s, transform 0.2s, opacity 0.2s;
             line-height: 1.1;
+            white-space: nowrap;
         }
 
         .timer-display.editable { cursor: pointer; }
@@ -400,6 +401,7 @@
             gap: 10px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
+            white-space: nowrap;
         }
 
         .btn-primary {
@@ -549,23 +551,6 @@
         }
         .history-chip:hover { border-color: var(--primary-blue); color: var(--primary-blue); }
 
-        #timerHistory {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 44px;
-            display: flex;
-            gap: 5px;
-            overflow-x: auto;
-            padding: 2px 0;
-            pointer-events: none;
-            z-index: 20;
-            scrollbar-width: none;
-        }
-        #timerHistory::-webkit-scrollbar { display: none; }
-        #timerHistory .history-chip { pointer-events: auto; }
-        #timerHistory:empty { display: none; }
-
         #alarmHistory {
             position: absolute;
             top: 0;
@@ -620,7 +605,6 @@
             transition: border-color 160ms ease;
         }
         #alarmTitleInput:focus { border-color: var(--primary-blue); }
-        #testAlarmBtn { width: 38px; height: 38px; font-size: 0.9rem; }
 
         .clock-date, .alarm-title-display {
             font-size: 0.72rem;
@@ -655,40 +639,7 @@
         #alarmLateNotice { border-color: rgba(245, 158, 11, 0.55); color: #f59e0b; }
         #alarmBlockedNotice { border-color: rgba(239, 68, 68, 0.55); color: var(--danger); display: flex; align-items: center; gap: 6px; pointer-events: auto; }
         #alarmBlockedNotice.hidden { display: none !important; }
-        .alarm-notice .banner-btn { pointer-events: auto; }
-
-        /* Ring banner (non-blocking, fixed top) */
-        #ringBanner {
-            position: fixed;
-            top: 12px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 60;
-            pointer-events: none;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 2px;
-            max-width: calc(100vw - 16px);
-        }
-        #ringBanner.hidden { display: none !important; }
-        .ring-banner-main {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            padding: 4px 10px;
-            border-radius: 999px;
-            background: var(--card-bg);
-            border: 1px solid var(--track-color);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-            color: var(--text-main);
-            font-size: 0.72rem;
-            line-height: 1.1;
-            white-space: nowrap;
-            max-width: 100%;
-        }
-        #ringBannerTitle { font-weight: 700; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-        #ringBannerTime { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+        .alarm-notice .banner-btn { pointer-events: auto; min-width: 0; }
         .banner-btn {
             padding: 2px 8px;
             font-size: 0.68rem;
@@ -700,26 +651,18 @@
             box-shadow: none;
             pointer-events: auto;
         }
-        #ringRestartBtn { background: var(--primary-blue); color: white; }
-        #ringDismissBtn { background: transparent; border: 1px solid var(--track-color); color: var(--text-muted); }
         #ringBlockedMsg {
-            pointer-events: auto;
+            border-color: rgba(239, 68, 68, 0.55);
+            color: var(--danger);
             display: flex;
             align-items: center;
             gap: 6px;
-            padding: 3px 9px;
-            font-size: 0.68rem;
-            border-radius: 999px;
-            background: var(--card-bg);
-            border: 1px solid rgba(239, 68, 68, 0.5);
-            color: var(--danger);
-            white-space: nowrap;
+            pointer-events: auto;
         }
         #ringBlockedMsg.hidden { display: none !important; }
 
         /* --- STOPWATCH --- */
         .stopwatch-circle {
-            width: min(46vw, 36vh, 260px);
             margin-bottom: clamp(10px, 2.5vh, 24px);
         }
         .stopwatch-display {
@@ -810,6 +753,44 @@
             #alarmView .timer-circle { margin-bottom: 12px !important; }
             .alarm-input-row { margin-bottom: 12px; }
         }
+
+        @media (max-width: 640px) {
+            .app-container {
+                flex-direction: column;
+                height: 100dvh;
+                max-height: none;
+            }
+            .main-content {
+                order: 1;
+                flex: 1 1 auto;
+                min-height: 0;
+                width: 100%;
+            }
+            .sidebar {
+                order: 2;
+                width: 100%;
+                flex-direction: row;
+                align-items: stretch;
+                justify-content: space-around;
+                gap: 6px;
+                padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+                background-color: var(--card-bg);
+                border-top: 1px solid var(--track-color);
+                flex-shrink: 0;
+            }
+            .sidebar-btn {
+                flex: 1 1 0;
+                width: auto;
+                height: 54px;
+                min-height: 54px;
+                flex-direction: row;
+                gap: 6px;
+                font-size: 0.8rem;
+                border-radius: 14px;
+            }
+            .sidebar-icon { width: 22px; height: 22px; }
+            #timerOptionsPanel { width: min(290px, calc(100vw - 16px)); }
+        }
     </style>
 </head>
 <body>
@@ -855,8 +836,7 @@
                 <button id="timerOptionsBtn" class="icon-btn" title="Timer options" aria-label="Timer options">
                     <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6zm3 5h12v2H6v-2zm4 5h4v2h-4v-2z"/></svg>
                 </button>
-
-                <div id="timerHistory" aria-label="Recent timers"></div>
+                <div id="ringBlockedMsg" class="alarm-notice hidden">Sound blocked by browser. <button id="ringPlaySoundBtn" class="banner-btn btn-primary">Play sound</button></div>
 
                 <div id="timerOptionsPanel" class="hidden" role="dialog" aria-label="Timer options">
                     <div class="mode-row">
@@ -875,11 +855,6 @@
                             <option value="countup">Count up</option>
                         </select>
                     </div>
-                    <div class="opt-row">
-                        <span class="opt-label">Title</span>
-                        <input type="text" id="timerTitleInput" class="opt-field" placeholder="e.g. Tea" maxlength="40" aria-label="Timer title">
-                    </div>
-                    <label class="opt-row"><span class="opt-label">Show message when finished</span><input type="checkbox" id="timerMessageToggle" class="switch-check" checked></label>
                 </div>
 
                 <div class="timer-layout">
@@ -954,7 +929,6 @@
                 <div class="alarm-input-row">
                     <input type="time" id="alarmTimeInput" aria-label="Alarm time">
                     <input type="text" id="alarmTitleInput" placeholder="Label" maxlength="30" aria-label="Alarm label">
-                    <button id="testAlarmBtn" class="icon-btn" title="Test alarm sound" aria-label="Test alarm sound">▶</button>
                 </div>
 
                 <div class="controls">
@@ -987,17 +961,6 @@
                 <div id="swLaps" class="sw-laps" aria-label="Stopwatch laps"></div>
             </div>
         </div>
-    </div>
-
-    <!-- Ring banner (fixed, non-blocking) -->
-    <div id="ringBanner" class="hidden" role="status" aria-live="polite">
-        <div class="ring-banner-main">
-            <span id="ringBannerTitle"></span>
-            <span id="ringBannerTime"></span>
-            <button id="ringRestartBtn" class="banner-btn">Restart</button>
-            <button id="ringDismissBtn" class="banner-btn">Dismiss</button>
-        </div>
-        <div id="ringBlockedMsg" class="hidden">Sound blocked by browser. <button id="ringPlaySoundBtn" class="banner-btn btn-primary">Play sound</button></div>
     </div>
 
     <!-- Settings slide-over -->
@@ -1072,15 +1035,7 @@
         const timerModeUntil = document.getElementById('timerModeUntil');
         const untilDateTime = document.getElementById('untilDateTime');
         const onZeroSelect = document.getElementById('onZeroSelect');
-        const timerTitleInput = document.getElementById('timerTitleInput');
-        const timerMessageToggle = document.getElementById('timerMessageToggle');
-        const timerHistory = document.getElementById('timerHistory');
 
-        const ringBanner = document.getElementById('ringBanner');
-        const ringBannerTitle = document.getElementById('ringBannerTitle');
-        const ringBannerTime = document.getElementById('ringBannerTime');
-        const ringRestartBtn = document.getElementById('ringRestartBtn');
-        const ringDismissBtn = document.getElementById('ringDismissBtn');
         const ringBlockedMsg = document.getElementById('ringBlockedMsg');
         const ringPlaySoundBtn = document.getElementById('ringPlaySoundBtn');
 
@@ -1098,7 +1053,6 @@
         const alarmTimeInput = document.getElementById('alarmTimeInput');
         const alarmTitleInput = document.getElementById('alarmTitleInput');
         const alarmTitleDisplay = document.getElementById('alarmTitleDisplay');
-        const testAlarmBtn = document.getElementById('testAlarmBtn');
         const setAlarmBtn = document.getElementById('setAlarmBtn');
         const clearAlarmBtn = document.getElementById('clearAlarmBtn');
         const alarmStatus = document.getElementById('alarmStatus');
@@ -1178,8 +1132,6 @@
                 endTimestamp: 0,
                 targetTimestamp: null,
                 onZero: 'stop',
-                title: '',
-                showMessage: true,
                 overdue: false,
                 overdueElapsed: 0,
                 continues: false,
@@ -1212,7 +1164,6 @@
                 customName: ''
             },
             history: {
-                timer: [],
                 alarm: []
             }
         };
@@ -1365,7 +1316,6 @@
             ring.blocked = true;
             if (ring === rings.timer) {
                 ringBlockedMsg.classList.remove('hidden');
-                updateRingBannerVisibility();
             } else if (ring === rings.clock) {
                 alarmBlockedNotice.classList.remove('hidden');
             }
@@ -1376,7 +1326,6 @@
             ring.blocked = false;
             if (ring === rings.timer) {
                 ringBlockedMsg.classList.add('hidden');
-                updateRingBannerVisibility();
             } else if (ring === rings.clock) {
                 alarmBlockedNotice.classList.add('hidden');
             }
@@ -1479,7 +1428,6 @@
             }, 10 * 60 * 1000);
             ring.button.classList.add('alarm-ringing');
             ring.button.onclick = ring.reset;
-            if (ring === rings.timer) updateRingBannerVisibility();
             updateTitle();
         }
 
@@ -1498,25 +1446,11 @@
             stopPlayer(ring.player);
             if (ring === rings.timer) {
                 ringBlockedMsg.classList.add('hidden');
-                updateRingBannerVisibility();
             } else if (ring === rings.clock) {
                 alarmBlockedNotice.classList.add('hidden');
             }
             releaseWakeLockIfIdle();
             updateTitle();
-        }
-
-        function updateRingBannerVisibility() {
-            const timerActive = rings.timer.active;
-            const showBanner = timerActive && (state.timer.showMessage || rings.timer.blocked);
-            if (showBanner) {
-                ringBanner.classList.remove('hidden');
-                ringBannerTitle.textContent = state.timer.title || 'Timer finished';
-                ringBannerTime.textContent = formatClockNow(new Date());
-            } else {
-                ringBanner.classList.add('hidden');
-            }
-            ringBlockedMsg.classList.toggle('hidden', !(timerActive && rings.timer.blocked));
         }
 
         // --- WAKE LOCK & NOSLEEP (native Screen Wake Lock API + NoSleep.js fallback) ---
@@ -1601,6 +1535,7 @@
                 tabs[key].classList.toggle('active', on);
                 views[key].classList.toggle('hidden', !on);
             });
+            refitDisplays();
         }
 
         tabTimer.onclick = () => switchTab('timer');
@@ -1649,6 +1584,35 @@
             }
         }
 
+        // Auto-fit readouts inside the inner progress ring (inner ring is ~292/360 of the circle).
+        const FIT_RATIO = 0.74;
+        function fitDisplayText(el) {
+            if (!el) return;
+            const circle = el.closest('.timer-circle');
+            if (!circle) return;
+            const circleW = circle.clientWidth;
+            if (!circleW) return;
+            const maxW = circleW * FIT_RATIO;
+            el.style.whiteSpace = 'nowrap';
+            el.style.fontSize = '';
+            let w = el.getBoundingClientRect().width;
+            let base = parseFloat(getComputedStyle(el).fontSize) || 16;
+            let guard = 0;
+            while (w > maxW && guard < 4) {
+                const size = Math.max(8, base * (maxW / w) * 0.98);
+                if (size >= base) break;
+                base = size;
+                el.style.fontSize = `${size}px`;
+                w = el.getBoundingClientRect().width;
+                guard++;
+            }
+        }
+        function refitDisplays() {
+            fitDisplayText(display);
+            fitDisplayText(clockDisplay);
+            fitDisplayText(stopwatchDisplay);
+        }
+
         function updateTitle() {
             if (rings.clock.active) document.title = "⏰ Alarm Ringing!";
             else if (rings.timer.active) document.title = "Time's Up!";
@@ -1681,6 +1645,7 @@
             } else {
                 clockDisplay.textContent = formatClockNow(now);
             }
+            fitDisplayText(clockDisplay);
         }
 
         function triggerAlarmClock() {
@@ -1938,6 +1903,7 @@
                 display.classList.add('editable');
                 display.classList.remove('locked');
             }
+            fitDisplayText(display);
         }
 
         function adjustTime(seconds) {
@@ -1954,63 +1920,6 @@
             }
             if (t.status === 'running') t.endTimestamp = Date.now() + t.remainingSeconds * 1000;
             exitInputMode();
-        }
-
-        function recordTimerHistory() {
-            const t = state.timer;
-            const total = t.mode === 'until' ? Math.max(0, t.totalSeconds) : t.totalSeconds;
-            if (!total && !(t.mode === 'until' && t.targetTimestamp)) return;
-            const cfg = {
-                mode: t.mode,
-                totalSeconds: total || 1,
-                title: t.title || '',
-                onZero: t.onZero,
-                targetTimestamp: t.mode === 'until' ? t.targetTimestamp : null
-            };
-            const key = `${cfg.mode}|${cfg.totalSeconds}|${cfg.title}|${cfg.onZero}|${cfg.targetTimestamp || ''}`;
-            const list = state.history.timer;
-            const idx = list.findIndex(item => `${item.mode}|${item.totalSeconds}|${item.title}|${item.onZero}|${item.targetTimestamp || ''}` === key);
-            if (idx !== -1) list.splice(idx, 1);
-            list.unshift(cfg);
-            if (list.length > 6) list.length = 6;
-            renderTimerHistory();
-        }
-
-        function renderTimerHistory() {
-            timerHistory.innerHTML = '';
-            state.history.timer.slice(0, 6).forEach(cfg => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'history-chip';
-                const base = cfg.mode === 'until' ? 'Until' : formatTime(cfg.totalSeconds);
-                btn.textContent = cfg.title ? `${cfg.title} · ${base}` : base;
-                btn.title = 'Restore timer';
-                btn.addEventListener('click', () => {
-                    resetTimer();
-                    const t = state.timer;
-                    t.mode = cfg.mode === 'until' ? 'until' : 'duration';
-                    t.onZero = cfg.onZero || 'stop';
-                    t.totalSeconds = cfg.totalSeconds;
-                    t.remainingSeconds = cfg.mode === 'until' && cfg.targetTimestamp && cfg.targetTimestamp > Date.now()
-                        ? Math.ceil((cfg.targetTimestamp - Date.now()) / 1000)
-                        : cfg.totalSeconds;
-                    t.title = cfg.title || '';
-                    timerTitleInput.value = t.title;
-                    onZeroSelect.value = t.onZero;
-                    timerModeDuration.checked = t.mode === 'duration';
-                    timerModeUntil.checked = t.mode === 'until';
-                    if (t.mode === 'until' && cfg.targetTimestamp) {
-                        t.targetTimestamp = cfg.targetTimestamp;
-                        untilDateTime.value = toLocalDateTimeValue(new Date(cfg.targetTimestamp));
-                    } else {
-                        t.targetTimestamp = null;
-                    }
-                    t.overdue = false;
-                    t.overdueElapsed = 0;
-                    updateDisplay();
-                });
-                timerHistory.appendChild(btn);
-            });
         }
 
         function toLocalDateTimeValue(date) {
@@ -2076,7 +1985,6 @@
             startBtn.style.backgroundColor = '';
             startBtn.classList.add('alarm-ringing');
             switchTab('timer');
-            updateRingBannerVisibility();
             updateTitle();
         }
 
@@ -2162,8 +2070,6 @@
             startBtn.style.backgroundColor = 'var(--text-muted)';
             startBtn.classList.remove('alarm-ringing');
             startBtn.onclick = startTimer;
-
-            recordTimerHistory();
 
             if (t.mode === 'until' && t.overdue) {
                 // Target was already in the past when started: ring immediately.
@@ -2527,6 +2433,7 @@
 
         function updateStopwatchDisplay() {
             stopwatchDisplay.textContent = formatStopwatch(swCurrentMs());
+            fitDisplayText(stopwatchDisplay);
         }
 
         function startSwTicker() {
@@ -2701,7 +2608,6 @@
 
         display.addEventListener('click', toggleInputMode);
         previewBtn.addEventListener('click', togglePreview);
-        testAlarmBtn.addEventListener('click', togglePreview);
         soundSelect.addEventListener('change', () => {
             state.settings.soundId = soundSelect.value;
             persistSettings();
@@ -2740,46 +2646,6 @@
         untilDateTime.addEventListener('change', applyUntilTarget);
         onZeroSelect.addEventListener('change', () => {
             state.timer.onZero = onZeroSelect.value;
-        });
-        timerTitleInput.addEventListener('input', () => {
-            state.timer.title = timerTitleInput.value.trim();
-            if (rings.timer.active) updateRingBannerVisibility();
-        });
-        timerMessageToggle.addEventListener('change', () => {
-            state.timer.showMessage = timerMessageToggle.checked;
-            if (rings.timer.active) updateRingBannerVisibility();
-        });
-
-        ringRestartBtn.addEventListener('click', () => {
-            const t = state.timer;
-            let total = t.totalSeconds || t.initialTotal || 0;
-            if (t.mode === 'duration' && !total && state.history.timer.length) {
-                total = state.history.timer[0].totalSeconds || 0;
-            }
-            stopRing(rings.timer);
-            startBtn.classList.remove('alarm-ringing');
-            startBtn.onclick = startTimer;
-            worker.postMessage('stop');
-            t.mode = 'duration';
-            t.onZero = t.onZero === 'restart' ? 'restart' : (t.onZero === 'countup' ? 'countup' : 'stop');
-            t.status = 'idle';
-            t.continues = false;
-            t.overdue = false;
-            t.overdueElapsed = 0;
-            t.targetTimestamp = null;
-            t.totalSeconds = total;
-            t.remainingSeconds = total;
-            t.overdue = false;
-            playIcon.innerHTML = ICON_PLAY;
-            btnText.textContent = 'Start';
-            startBtn.style.backgroundColor = 'var(--primary-blue)';
-            ringBanner.classList.add('hidden');
-            updateDisplay();
-            if (total > 0) startTimer();
-        });
-
-        ringDismissBtn.addEventListener('click', () => {
-            handleTimerStop();
         });
 
         ringPlaySoundBtn.addEventListener('click', () => {
@@ -2897,6 +2763,8 @@
             if (wakeLockWanted && !nativeHeld && !noSleep) requestWakeLock();
         }, { passive: true });
 
+        window.addEventListener('resize', () => { refitDisplays(); });
+
         // --- INIT ---
         loadSettings();
         buildSoundSelect();
@@ -2916,6 +2784,7 @@
         updateDisplay();
         updateStopwatchDisplay();
         updateTitle();
+        refitDisplays();
     </script>
 </body>
 </html>

@@ -1,11 +1,8 @@
-// Ported timer features — executable browser spec (written before the port lands).
+// Ported timer features — executable browser spec.
 //
 // Every case drives the real page from file:// through tests/lib/driver.mjs and asserts
 // only user-observable behaviour: visible controls, labels, displayed times, ring state,
-// persisted preferences and audible playback. No app internals are read.
-//
-// These specs are expected to FAIL on the pre-port app because the new controls do not
-// exist yet. Missing controls use short timeouts so failures are fast.
+// persisted preferences, layout geometry and audible playback. No app internals are read.
 //
 // Run: cd tests && node --test --test-concurrency=1 port.test.mjs
 
@@ -16,6 +13,11 @@ import { buildWav } from './lib/wav.mjs';
 
 const CLICK_TIMEOUT = 2500;
 const DESKTOP = { width: 1280, height: 800 };
+const VIEWPORTS = [
+  { width: 1280, height: 800 },
+  { width: 800, height: 600 },
+  { width: 390, height: 844 }
+];
 
 async function open(t, options = {}) {
   const app = await openApp(options);
@@ -120,6 +122,149 @@ const stateLine = (list) => JSON.stringify(list.map((el) => ({
 })));
 
 // ---------------------------------------------------------------------------
+// Layout measurement helpers
+// ---------------------------------------------------------------------------
+
+async function measureCircle(page, viewSelector) {
+  return page.evaluate((viewSel) => {
+    const view = document.querySelector(viewSel);
+    if (!view) return null;
+    const csV = getComputedStyle(view);
+    const viewVisible = csV.display !== 'none' && csV.visibility !== 'hidden';
+    const circle = view.querySelector('.timer-circle');
+    if (!circle) return { viewVisible, missing: true };
+    const r = circle.getBoundingClientRect();
+    return {
+      viewVisible,
+      left: r.left,
+      top: r.top,
+      right: r.right,
+      bottom: r.bottom,
+      width: r.width,
+      height: r.height,
+      cx: (r.left + r.right) / 2,
+      cy: (r.top + r.bottom) / 2
+    };
+  }, viewSelector);
+}
+
+// Tight visible text range of an element plus overflow/wrap signals.
+async function measureText(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return {
+      text: el.textContent.trim(),
+      left: r.left,
+      right: r.right,
+      top: r.top,
+      bottom: r.bottom,
+      width: r.width,
+      height: r.height,
+      centerX: (r.left + r.right) / 2,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      elLeft: er.left,
+      elRight: er.right,
+      elWidth: er.width,
+      fontSize: parseFloat(cs.fontSize),
+      whiteSpace: cs.whiteSpace
+    };
+  }, selector);
+}
+
+// Button label fit: no internal scroll, no clipping, single line.
+async function measureButton(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const tr = range.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return {
+      text: el.textContent.trim().replace(/\s+/g, ' '),
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      left: r.left,
+      right: r.right,
+      top: r.top,
+      bottom: r.bottom,
+      trLeft: tr.left,
+      trRight: tr.right,
+      trTop: tr.top,
+      trBottom: tr.bottom,
+      trHeight: tr.height,
+      fontSize: parseFloat(cs.fontSize),
+      whiteSpace: cs.whiteSpace
+    };
+  }, selector);
+}
+
+function assertTextInsideInnerRing(measure, circle, label, minMargin = 0) {
+  assert.ok(measure, `${label}: display element missing`);
+  assert.ok(measure.width > 0 && measure.height > 0, `${label}: text has no visible box (${JSON.stringify(measure.text)})`);
+  const innerDiameter = circle.width * 292 / 360;
+  const innerLeft = circle.cx - innerDiameter / 2;
+  const innerRight = circle.cx + innerDiameter / 2;
+  const marginLeft = measure.left - innerLeft;
+  const marginRight = innerRight - measure.right;
+  assert.ok(
+    marginLeft >= minMargin - 0.25 && marginRight >= minMargin - 0.25,
+    `${label}: text "${measure.text}" (${measure.width.toFixed(1)}px wide) does not fit inside inner ring ` +
+      `(${innerDiameter.toFixed(1)}px) with ${minMargin}px margin: left margin ${marginLeft.toFixed(1)}px, ` +
+      `right margin ${marginRight.toFixed(1)}px at circle ${circle.width.toFixed(1)}px`
+  );
+  assert.ok(
+    measure.left >= circle.left - 0.5 && measure.right <= circle.right + 0.5,
+    `${label}: text "${measure.text}" extends outside the circle bounds`
+  );
+  assert.ok(
+    measure.height <= measure.fontSize * 1.9,
+    `${label}: text "${measure.text}" appears to wrap (height ${measure.height.toFixed(1)}px, font ${measure.fontSize}px)`
+  );
+  if (measure.clientWidth > 0) {
+    assert.ok(
+      measure.scrollWidth <= measure.clientWidth + 1,
+      `${label}: text "${measure.text}" overflows horizontally (scrollWidth ${measure.scrollWidth} > clientWidth ${measure.clientWidth})`
+    );
+  }
+}
+
+function assertButtonFits(m, selector) {
+  assert.ok(m, `${selector}: button missing`);
+  assert.ok(m.text.length > 0, `${selector}: button has no label`);
+  assert.ok(
+    m.scrollWidth <= m.clientWidth + 1,
+    `${selector} ("${m.text}") overflows horizontally: scrollWidth ${m.scrollWidth} > clientWidth ${m.clientWidth}`
+  );
+  assert.ok(
+    m.scrollHeight <= m.clientHeight + 1,
+    `${selector} ("${m.text}") overflows vertically: scrollHeight ${m.scrollHeight} > clientHeight ${m.clientHeight}`
+  );
+  assert.ok(
+    m.trLeft >= m.left - 1 && m.trRight <= m.right + 1 && m.trTop >= m.top - 1 && m.trBottom <= m.bottom + 1,
+    `${selector} ("${m.text}") label is clipped: text box ` +
+      `[${m.trLeft.toFixed(1)},${m.trTop.toFixed(1)}]-[${m.trRight.toFixed(1)},${m.trBottom.toFixed(1)}] ` +
+      `outside button [${m.left.toFixed(1)},${m.top.toFixed(1)}]-[${m.right.toFixed(1)},${m.bottom.toFixed(1)}]`
+  );
+  assert.ok(
+    m.trHeight <= m.fontSize * 1.9,
+    `${selector} ("${m.text}") label wraps (height ${m.trHeight.toFixed(1)}px, font ${m.fontSize}px)`
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Sound catalog
 // ---------------------------------------------------------------------------
 
@@ -190,23 +335,19 @@ test('stopwatch starts, laps, pauses, resets and shows 00:00.00 at rest', async 
 });
 
 // ---------------------------------------------------------------------------
-// Timer extras
+// Timer options
 // ---------------------------------------------------------------------------
 
-test('timer extras exist and a titled finish shows the ring banner with Tea, dismisses and offers Restart', async (t) => {
+test('timer options panel exposes duration/until modes, datetime target and on-zero behavior', async (t) => {
   const app = await open(t);
 
-  // Controls the port adds to the timer view live in a hidden-by-default options panel.
   assert.equal(await exists(app.page, '#timerOptionsBtn'), true, 'timer view is missing #timerOptionsBtn');
   assert.equal(await visible(app.page, '#timerOptionsPanel'), false, '#timerOptionsPanel should be hidden by default');
   await openTimerOptions(app);
   assert.equal(await visible(app.page, '#timerOptionsPanel'), true, '#timerOptionsBtn should open #timerOptionsPanel');
 
-  for (const sel of [
-    '#timerModeDuration', '#timerModeUntil', '#untilDateTime',
-    '#onZeroSelect', '#timerTitleInput', '#timerMessageToggle', '#timerHistory'
-  ]) {
-    assert.equal(await exists(app.page, sel), true, `timer view is missing ${sel}`);
+  for (const sel of ['#timerModeDuration', '#timerModeUntil', '#untilDateTime', '#onZeroSelect']) {
+    assert.equal(await exists(app.page, sel), true, `timer options panel is missing ${sel}`);
   }
   const onZero = await app.page.$$eval('#onZeroSelect option', (opts) => opts.map((o) => o.value));
   for (const v of ['stop', 'restart', 'countup']) {
@@ -215,23 +356,6 @@ test('timer extras exist and a titled finish shows the ring banner with Tea, dis
 
   const untilType = await app.page.$eval('#untilDateTime', (el) => el.type);
   assert.equal(untilType, 'datetime-local', '#untilDateTime should be a datetime-local input');
-
-  await fill(app, '#timerTitleInput', 'Tea');
-  await click(app, '#timerOptionsBtn'); // collapse so the timer controls are unobstructed
-  await app.settle(100);
-  await startCustomTimer(app, 2);
-
-  await waitForRing(app);
-
-  assert.equal(await visible(app.page, '#ringBanner'), true, 'finishing the timer should show #ringBanner');
-  assert.match(await app.text('#ringBannerTitle'), /Tea/, '#ringBannerTitle should show the timer title "Tea"');
-  assert.equal(await app.title(), "Time's Up!", 'the existing "Time\'s Up!" tab title must be kept');
-  assert.equal(await exists(app.page, '#ringRestartBtn'), true, '#ringRestartBtn should exist while ringing');
-
-  await click(app, '#ringDismissBtn', { force: true });
-  await app.settle(200);
-  assert.equal(await visible(app.page, '#ringBanner'), false, '#ringDismissBtn should hide the ring banner');
-  assert.notEqual(await app.title(), "Time's Up!", '#ringDismissBtn should stop the ring (tab title should leave Time\'s Up!)');
 });
 
 test('until mode counts down to a target 5s ahead and shows an overdue indicator after passing it', async (t) => {
@@ -277,41 +401,17 @@ test('until mode counts down to a target 5s ahead and shows an overdue indicator
   );
 });
 
-test('timer history keeps a clickable chip that restores the finished duration', async (t) => {
-  const app = await open(t);
-
-  await startCustomTimer(app, 2);
-  await waitForRing(app);
-
-  // End the ring through the existing Stop control, then Reset: a finished/reset run.
-  await click(app, '#startBtn', { force: true });
-  await app.settle(150);
-  await click(app, '#resetBtn');
-  await app.settle(150);
-
-  const chips = await app.page.$$eval('#timerHistory .history-chip', (els) =>
-    els.map((el) => ({ text: el.textContent.trim(), disabled: el.disabled === true }))
-  );
-  assert.ok(chips.length >= 1, 'a finished timer run should leave a .history-chip in #timerHistory');
-  assert.ok(chips.some((c) => !c.disabled), 'the history chip should be clickable, not disabled');
-
-  await app.page.click('#timerHistory .history-chip', { timeout: CLICK_TIMEOUT });
-  await app.settle(150);
-
-  assert.equal(toSeconds(await app.text('#display')), 2, 'clicking the history chip should restore the 2s duration on the timer');
-});
-
 // ---------------------------------------------------------------------------
 // Alarm extras
 // ---------------------------------------------------------------------------
 
 test('alarm extras: title, history chip, clock date, late notice, preview toggle and clear', async (t) => {
-  const app = await open(t, { clock: { time: new Date(2026, 0, 1, 9, 0, 0) } });
+  const app = await open(t, { clock: { time: new Date(2026, 0, 1, 9, 0, 0) }, mediaSeconds: 5 });
 
   await click(app, '#tabAlarm');
   await app.settle(150);
 
-  for (const sel of ['#alarmTitleInput', '#alarmTitleDisplay', '#testAlarmBtn', '#alarmHistory', '#alarmLateNotice', '#clockDate']) {
+  for (const sel of ['#alarmTitleInput', '#alarmTitleDisplay', '#alarmHistory', '#alarmLateNotice', '#clockDate']) {
     assert.equal(await exists(app.page, sel), true, `alarm view is missing ${sel}`);
   }
   assert.ok((await app.text('#clockDate')).length > 0, '#clockDate should show a date');
@@ -325,18 +425,18 @@ test('alarm extras: title, history chip, clock date, late notice, preview toggle
   assert.match(await app.text('#alarmTitleDisplay'), /Wake up/, '#alarmTitleDisplay should show the alarm title');
   assert.ok((await app.page.$$('#alarmHistory .history-chip')).length >= 1, 'setting an alarm should add a .history-chip to #alarmHistory');
 
-  // Sound preview toggles on and off, sharing the preview state/glyph with #previewBtn.
+  // The global top #previewBtn is the only sound test control, including from the alarm view.
   const playsBefore = app.logs.audio.play.length;
-  await click(app, '#testAlarmBtn', { force: true });
-  await app.page.waitForTimeout(450);
-  assert.ok(app.logs.audio.play.length > playsBefore || audible(await app.audioState()), '#testAlarmBtn should start a sound preview');
-  assert.ok(audible(await app.audioState()), 'the alarm preview should be audible after the first click');
-  assert.equal(await app.text('#previewBtn'), '■', '#testAlarmBtn preview should share state with #previewBtn (glyph ■)');
+  await click(app, '#previewBtn');
+  await app.page.waitForTimeout(500);
+  assert.ok(app.logs.audio.play.length > playsBefore || audible(await app.audioState()), '#previewBtn should start a sound preview');
+  assert.ok(audible(await app.audioState()), 'the preview should be audible after the first click');
+  assert.equal(await app.text('#previewBtn'), '■', '#previewBtn should show the playing glyph ■');
 
-  await click(app, '#testAlarmBtn', { force: true });
-  await app.page.waitForTimeout(350);
-  assert.equal(audible(await app.audioState()), null, 'clicking #testAlarmBtn again should stop the sound preview');
-  assert.equal(await app.text('#previewBtn'), '▶', 'stopping the alarm preview should reset #previewBtn to ▶');
+  await click(app, '#previewBtn');
+  await app.page.waitForTimeout(400);
+  assert.equal(audible(await app.audioState()), null, 'clicking #previewBtn again should stop the sound preview');
+  assert.equal(await app.text('#previewBtn'), '▶', 'stopping the preview should reset #previewBtn to ▶');
 
   await click(app, '#clearAlarmBtn');
   await app.settle(150);
@@ -558,4 +658,312 @@ test('loop toggle exists, toggles and persists across reload', async (t) => {
   await revealControl(app, '#loopToggle');
 
   assert.equal(await loopState(), after, 'the loop toggle state should persist across reload via localStorage');
+});
+
+// ---------------------------------------------------------------------------
+// Regression: clock alignment + stopwatch fit
+// ---------------------------------------------------------------------------
+
+test('timer, alarm and stopwatch clocks align and stopwatch text/buttons fit at 1280x800, 800x600 and 390x844', async (t) => {
+  const app = await open(t, { viewport: DESKTOP });
+
+  for (const vp of VIEWPORTS) {
+    const tag = `${vp.width}x${vp.height}`;
+    await app.page.setViewportSize(vp);
+    await app.page.waitForTimeout(150);
+
+    // --- Clock consistency across the three tabs ---
+    await click(app, '#tabTimer');
+    await app.settle(120);
+    const timer = await measureCircle(app.page, '#timerView');
+    assert.ok(timer && !timer.missing && timer.viewVisible, `${tag}: timer circle is not visible`);
+
+    await click(app, '#tabAlarm');
+    await app.settle(120);
+    const alarm = await measureCircle(app.page, '#alarmView');
+    assert.ok(alarm && !alarm.missing && alarm.viewVisible, `${tag}: alarm circle is not visible`);
+
+    await click(app, '#tabStopwatch');
+    await app.settle(120);
+    const sw = await measureCircle(app.page, '#stopwatchView');
+    assert.ok(sw && !sw.missing && sw.viewVisible, `${tag}: stopwatch circle is not visible`);
+
+    for (const [name, m] of [['alarm', alarm], ['stopwatch', sw]]) {
+      assert.ok(
+        Math.abs(m.width - timer.width) <= 0.5 && Math.abs(m.height - timer.height) <= 0.5,
+        `${tag}: ${name} circle size ${m.width.toFixed(2)}x${m.height.toFixed(2)} differs from timer ` +
+          `${timer.width.toFixed(2)}x${timer.height.toFixed(2)} (must be within 0.5px)`
+      );
+      assert.ok(
+        Math.abs(m.left - timer.left) <= 1 && Math.abs(m.top - timer.top) <= 1,
+        `${tag}: ${name} circle position (${m.left.toFixed(2)}, ${m.top.toFixed(2)}) differs from timer ` +
+          `(${timer.left.toFixed(2)}, ${timer.top.toFixed(2)}) (must be within 1px)`
+      );
+      assert.ok(
+        Math.abs(m.cx - timer.cx) <= 1 && Math.abs(m.cy - timer.cy) <= 1,
+        `${tag}: ${name} circle center (${m.cx.toFixed(2)}, ${m.cy.toFixed(2)}) differs from timer ` +
+          `(${timer.cx.toFixed(2)}, ${timer.cy.toFixed(2)}) (must be within 1px)`
+      );
+    }
+
+    // --- Stopwatch idle: text inside inner ring, labels fit ---
+    let display = await measureText(app.page, '#stopwatchDisplay');
+    assertTextInsideInnerRing(display, sw, `${tag} stopwatch idle`, 2);
+    assertButtonFits(await measureButton(app.page, '#swStartBtn'), `${tag} #swStartBtn (Start)`);
+    assertButtonFits(await measureButton(app.page, '#swLapBtn'), `${tag} #swLapBtn`);
+    assertButtonFits(await measureButton(app.page, '#swResetBtn'), `${tag} #swResetBtn`);
+
+    // --- Stopwatch running (#swStartBtn -> Pause) ---
+    await click(app, '#swStartBtn');
+    await app.page.waitForTimeout(250);
+    assert.match(await app.text('#swStartBtn'), /Pause/i, `${tag}: running stopwatch should show Pause`);
+    display = await measureText(app.page, '#stopwatchDisplay');
+    assertTextInsideInnerRing(display, sw, `${tag} stopwatch running "${display.text}"`, 2);
+    assertButtonFits(await measureButton(app.page, '#swStartBtn'), `${tag} #swStartBtn (Pause)`);
+    assertButtonFits(await measureButton(app.page, '#swLapBtn'), `${tag} #swLapBtn (running)`);
+    assertButtonFits(await measureButton(app.page, '#swResetBtn'), `${tag} #swResetBtn (running)`);
+
+    // --- Stopwatch paused (#swStartBtn -> Resume) ---
+    await click(app, '#swStartBtn');
+    await app.settle(120);
+    assert.match(await app.text('#swStartBtn'), /Resume/i, `${tag}: paused stopwatch should show Resume`);
+    assertButtonFits(await measureButton(app.page, '#swStartBtn'), `${tag} #swStartBtn (Resume)`);
+
+    await click(app, '#swResetBtn');
+    await app.settle(120);
+    assert.equal(await app.text('#stopwatchDisplay'), '00:00.00', `${tag}: reset should restore 00:00.00`);
+  }
+});
+
+test('stopwatch display fits the inner ring for a >=10h elapsed value at all three viewports', async (t) => {
+  const app = await open(t, { clock: { time: new Date(2026, 0, 1, 9, 0, 0) } });
+
+  await click(app, '#tabStopwatch');
+  await app.settle(150);
+  await click(app, '#swStartBtn');
+  // Jump to the longest realistic format: 10:00:00.xx (two-digit hours).
+  await app.page.clock.fastForward(36000000 + 1234);
+  await app.page.clock.runFor(120);
+  await app.settle(80);
+
+  const shown = await app.text('#stopwatchDisplay');
+  assert.match(shown, /^10:00:0\d\.\d{2}$/, `expected a two-digit-hour stopwatch value, got ${JSON.stringify(shown)}`);
+
+  for (const vp of VIEWPORTS) {
+    const tag = `${vp.width}x${vp.height}`;
+    await app.page.setViewportSize(vp);
+    await app.page.waitForTimeout(150);
+    const sw = await measureCircle(app.page, '#stopwatchView');
+    const display = await measureText(app.page, '#stopwatchDisplay');
+    assertTextInsideInnerRing(display, sw, `${tag} stopwatch long "${display.text}"`, 2);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Regression: 12-hour alarm clock centering
+// ---------------------------------------------------------------------------
+
+test('12-hour alarm clock text stays centered inside the ring with seconds/date toggles at desktop and mobile', async (t) => {
+  const app = await open(t, { clock: { time: new Date(2026, 0, 1, 21, 40, 55) }, viewport: DESKTOP });
+
+  const checkCentered = async (label, pattern) => {
+    await app.settle(120);
+    const clock = await measureText(app.page, '#clockDisplay');
+    const circle = await measureCircle(app.page, '#alarmView');
+    assert.ok(clock, `${label}: #clockDisplay missing`);
+    assert.match(clock.text, pattern, `${label}: unexpected #clockDisplay text ${JSON.stringify(clock.text)}`);
+    assertTextInsideInnerRing(clock, circle, label, 0);
+    assert.ok(
+      Math.abs(clock.centerX - circle.cx) <= 1,
+      `${label}: #clockDisplay text "${clock.text}" horizontal center ${clock.centerX.toFixed(2)} differs from ` +
+        `circle center ${circle.cx.toFixed(2)} by ${Math.abs(clock.centerX - circle.cx).toFixed(2)}px (must be <=1px)`
+    );
+  };
+
+  // Enable 12-hour clock in settings.
+  await click(app, '#settingsBtn');
+  await app.settle(150);
+  await click(app, '#hour12Toggle');
+  await click(app, '#settingsCloseBtn');
+  await app.settle(150);
+
+  await click(app, '#tabAlarm');
+  await app.settle(150);
+  await checkCentered('desktop 12h with seconds', /9:40:5\d\s*PM/i);
+
+  // Show seconds off, show date on.
+  await click(app, '#settingsBtn');
+  await app.settle(150);
+  await click(app, '#showSecondsToggle');
+  await click(app, '#showDateToggle');
+  await click(app, '#settingsCloseBtn');
+  await app.settle(200);
+  assert.equal(await visible(app.page, '#clockDate'), true, 'showDate should make #clockDate visible');
+  await checkCentered('desktop 12h no seconds + date', /9:40\s*PM/i);
+
+  // Mobile: same state (no seconds + date), then seconds back on.
+  await app.page.setViewportSize({ width: 390, height: 844 });
+  await app.page.waitForTimeout(150);
+  await checkCentered('390x844 12h no seconds + date', /9:40\s*PM/i);
+
+  await click(app, '#settingsBtn');
+  await app.settle(150);
+  await click(app, '#showSecondsToggle');
+  await click(app, '#settingsCloseBtn');
+  await app.settle(200);
+  await checkCentered('390x844 12h with seconds + date', /9:40:5\d\s*PM/i);
+});
+
+// ---------------------------------------------------------------------------
+// Regression: mobile bottom navigation
+// ---------------------------------------------------------------------------
+
+test('mobile bottom navigation: horizontal bottom bar at 390x844, vertical left sidebar at 800x600', async (t) => {
+  const app = await open(t, { viewport: { width: 390, height: 844 } });
+  await app.settle(150);
+
+  const mobile = await app.page.evaluate(() => {
+    const rect = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const sidebar = document.querySelector('.sidebar');
+    const main = document.querySelector('.main-content');
+    const tabs = ['#tabTimer', '#tabAlarm', '#tabStopwatch'].map((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return { sel, missing: true };
+      const r = rect(el);
+      const cs = getComputedStyle(el);
+      const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return {
+        sel,
+        rect: r,
+        visible: cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) !== 0 && r.width > 0 && r.height > 0,
+        hit: !!hit && (hit === el || el.contains(hit))
+      };
+    });
+    return {
+      innerWidth,
+      innerHeight,
+      sidebar: sidebar ? rect(sidebar) : null,
+      main: main ? rect(main) : null,
+      tabs,
+      docScrollW: document.documentElement.scrollWidth,
+      docScrollH: document.documentElement.scrollHeight,
+      mainScrollW: main ? main.scrollWidth : null,
+      mainClientW: main ? main.clientWidth : null
+    };
+  });
+
+  assert.ok(mobile.sidebar, 'missing .sidebar');
+  assert.ok(mobile.main, 'missing .main-content');
+  assert.ok(
+    mobile.sidebar.width > mobile.sidebar.height,
+    `390x844: .sidebar should be horizontal, got ${mobile.sidebar.width.toFixed(1)}x${mobile.sidebar.height.toFixed(1)}`
+  );
+  assert.ok(mobile.sidebar.width >= 300, `390x844: .sidebar width ${mobile.sidebar.width.toFixed(1)} should be >= 300px`);
+  assert.ok(mobile.sidebar.height <= 140, `390x844: .sidebar height ${mobile.sidebar.height.toFixed(1)} should be <= 140px`);
+  assert.ok(
+    mobile.sidebar.top >= mobile.innerHeight - mobile.sidebar.height - 1,
+    `390x844: .sidebar should sit at the bottom: top ${mobile.sidebar.top.toFixed(1)}, ` +
+      `height ${mobile.sidebar.height.toFixed(1)}, viewport ${mobile.innerHeight}`
+  );
+  assert.ok(
+    mobile.main.bottom <= mobile.sidebar.top + 1,
+    `390x844: .main-content bottom ${mobile.main.bottom.toFixed(1)} overlaps .sidebar top ${mobile.sidebar.top.toFixed(1)}`
+  );
+
+  for (const tab of mobile.tabs) {
+    assert.ok(!tab.missing, `390x844: missing ${tab.sel}`);
+    assert.equal(tab.visible, true, `390x844: ${tab.sel} should be visible`);
+    assert.equal(tab.hit, true, `390x844: ${tab.sel} should be clickable (not covered by another element)`);
+    assert.ok(
+      tab.rect.left >= -1 && tab.rect.right <= mobile.innerWidth + 1,
+      `390x844: ${tab.sel} is outside the viewport horizontally: ${JSON.stringify(tab.rect)}`
+    );
+  }
+  for (let i = 0; i < mobile.tabs.length; i++) {
+    for (let j = i + 1; j < mobile.tabs.length; j++) {
+      const a = mobile.tabs[i].rect;
+      const b = mobile.tabs[j].rect;
+      const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      assert.ok(
+        overlapX <= 0.5 || overlapY <= 0.5,
+        `390x844: ${mobile.tabs[i].sel} overlaps ${mobile.tabs[j].sel}: ` +
+          `overlap ${overlapX.toFixed(1)}x${overlapY.toFixed(1)}`
+      );
+    }
+  }
+
+  assert.ok(
+    mobile.docScrollW <= mobile.innerWidth + 1,
+    `390x844: document scrollWidth ${mobile.docScrollW} overflows viewport ${mobile.innerWidth}`
+  );
+  assert.ok(
+    mobile.mainScrollW <= mobile.mainClientW + 1,
+    `390x844: .main-content scrollWidth ${mobile.mainScrollW} overflows clientWidth ${mobile.mainClientW}`
+  );
+  assert.ok(
+    mobile.docScrollH <= mobile.innerHeight + 1,
+    `390x844: document scrollHeight ${mobile.docScrollH} overflows viewport ${mobile.innerHeight}`
+  );
+
+  // The tabs actually switch views by click.
+  await click(app, '#tabAlarm');
+  await app.settle(120);
+  assert.equal(await visible(app.page, '#alarmView'), true, '390x844: #tabAlarm should open #alarmView');
+  await click(app, '#tabStopwatch');
+  await app.settle(120);
+  assert.equal(await visible(app.page, '#stopwatchView'), true, '390x844: #tabStopwatch should open #stopwatchView');
+  await click(app, '#tabTimer');
+  await app.settle(120);
+  assert.equal(await visible(app.page, '#timerView'), true, '390x844: #tabTimer should open #timerView');
+
+  // 800x600 stays a vertical left sidebar.
+  await app.page.setViewportSize({ width: 800, height: 600 });
+  await app.page.waitForTimeout(150);
+  const desktop = await app.page.evaluate(() => {
+    const rect = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const sidebar = document.querySelector('.sidebar');
+    const main = document.querySelector('.main-content');
+    return {
+      sidebar: sidebar ? rect(sidebar) : null,
+      main: main ? rect(main) : null
+    };
+  });
+  assert.ok(desktop.sidebar && desktop.main, '800x600: missing .sidebar or .main-content');
+  assert.ok(
+    desktop.sidebar.height > desktop.sidebar.width,
+    `800x600: .sidebar should stay vertical, got ${desktop.sidebar.width.toFixed(1)}x${desktop.sidebar.height.toFixed(1)}`
+  );
+  assert.ok(
+    desktop.sidebar.right <= desktop.main.left + 1,
+    `800x600: .sidebar right ${desktop.sidebar.right.toFixed(1)} should be left of .main-content left ${desktop.main.left.toFixed(1)}`
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Regression: removed bloat controls are gone
+// ---------------------------------------------------------------------------
+
+test('removed bloat controls are absent from the DOM', async (t) => {
+  const app = await open(t);
+
+  const removed = [
+    '#testAlarmBtn',
+    '#timerHistory',
+    '#ringBanner',
+    '#ringRestartBtn',
+    '#ringDismissBtn',
+    '#timerTitleInput',
+    '#timerMessageToggle'
+  ];
+  for (const sel of removed) {
+    const count = await app.page.evaluate((s) => document.querySelectorAll(s).length, sel);
+    assert.equal(count, 0, `${sel} should be removed from the DOM, found ${count} element(s)`);
+  }
 });
