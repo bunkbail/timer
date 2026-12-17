@@ -359,7 +359,7 @@ test('online: the timer alarm actually plays, and Stop silences it for good', as
     assert.equal(ring.audio.paused, false, 'alarm is silent while the UI says Time\'s Up');
     assert.ok(ring.audio.ct > 0, 'audio clock not advancing');
     const playsAtRing = ring.audio.plays;
-    await page.waitForTimeout(3400);
+    await page.waitForTimeout(5200); // the clip (flute.wav, ~4s) must finish before it repeats
     const again = await page.evaluate(MEASURE);
     assert.ok(again.audio.plays > playsAtRing, 'alarm loop did not repeat');
     assert.equal(again.labels.start, 'Stop', 'ringing timer has no Stop button');

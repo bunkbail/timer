@@ -1412,18 +1412,46 @@
             return rings.timer.active || rings.clock.active;
         }
 
+        // Replay the clip only after it finishes playing all the way through.
+        // The old code replayed on a fixed 3s interval, which cut any chime longer
+        // than 3s (Bells is 7.8s) off mid-ring.
+        const RING_LOOP_GAP_MS = 120;
+        function clipLengthMs(player) {
+            const d = player.duration;
+            return Number.isFinite(d) && d > 0 ? d * 1000 : null;
+        }
+
+        function clearRingReplay(ring) {
+            if (ring.interval !== null) {
+                clearTimeout(ring.interval);
+                ring.interval = null;
+            }
+        }
+
+        function scheduleRingReplay(ring) {
+            clearRingReplay(ring);
+            if (!ring.active || !state.settings.loop) return;
+            const total = clipLengthMs(ring.player);
+            const elapsed = Number.isFinite(ring.player.currentTime) ? ring.player.currentTime * 1000 : 0;
+            const wait = total === null ? 250 : Math.max(100, total - elapsed + RING_LOOP_GAP_MS);
+            ring.interval = setTimeout(() => {
+                ring.interval = null;
+                if (!ring.active || !state.settings.loop) return;
+                if (clipLengthMs(ring.player) === null) {
+                    // Metadata has not arrived yet; check again shortly.
+                    scheduleRingReplay(ring);
+                    return;
+                }
+                playSound(ring.player, ring);
+                scheduleRingReplay(ring);
+            }, wait);
+        }
+
         function startRing(ring) {
             ring.active = true;
             ring.blocked = false;
-            if (state.settings.loop) {
-                if (ring.interval === null) {
-                    ring.interval = setInterval(() => { playSound(ring.player, ring); }, 3000);
-                }
-            } else if (ring.interval !== null) {
-                clearInterval(ring.interval);
-                ring.interval = null;
-            }
             playSound(ring.player, ring);
+            scheduleRingReplay(ring);
             acquireWakeLock(); // Keep the screen on while the alarm is ringing
             if (ring.autoStopTimer) clearTimeout(ring.autoStopTimer);
             ring.autoStopTimer = setTimeout(() => {
@@ -1438,10 +1466,7 @@
 
         function stopRing(ring) {
             if (!ring.active && ring.interval === null && !ring.autoStopTimer) return;
-            if (ring.interval !== null) {
-                clearInterval(ring.interval);
-                ring.interval = null;
-            }
+            clearRingReplay(ring);
             if (ring.autoStopTimer) {
                 clearTimeout(ring.autoStopTimer);
                 ring.autoStopTimer = null;
@@ -2656,12 +2681,14 @@
         ringPlaySoundBtn.addEventListener('click', () => {
             if (rings.timer.active) {
                 playSound(rings.timer.player, rings.timer);
+                scheduleRingReplay(rings.timer);
             }
         });
 
         alarmPlaySoundBtn.addEventListener('click', () => {
             if (rings.clock.active) {
                 playSound(rings.clock.player, rings.clock);
+                scheduleRingReplay(rings.clock);
             }
         });
 
@@ -2719,9 +2746,9 @@
             [rings.timer, rings.clock].forEach(ring => {
                 if (!ring.active) return;
                 if (!state.settings.loop) {
-                    if (ring.interval !== null) { clearInterval(ring.interval); ring.interval = null; }
+                    clearRingReplay(ring);
                 } else if (ring.interval === null) {
-                    ring.interval = setInterval(() => { playSound(ring.player, ring); }, 3000);
+                    scheduleRingReplay(ring);
                 }
             });
         });

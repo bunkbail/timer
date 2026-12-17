@@ -660,6 +660,40 @@ test('loop toggle exists, toggles and persists across reload', async (t) => {
   assert.equal(await loopState(), after, 'the loop toggle state should persist across reload via localStorage');
 });
 
+test('a ring longer than 3s plays its whole clip before repeating (Bells is 7.8s)', async (t) => {
+  const app = await open(t);
+
+  await revealControl(app, '#soundSelect');
+  await app.page.selectOption('#soundSelect', 'bells', { timeout: CLICK_TIMEOUT });
+  assert.equal(await app.page.inputValue('#soundSelect'), 'bells', 'precondition: Bells is selected');
+
+  await startCustomTimer(app, 5);
+  await app.page.waitForFunction(() => document.getElementById('btnText').textContent === 'Stop', null, { timeout: 15000 });
+  await app.settle(500);
+
+  const playsAtStart = await app.page.evaluate(() => window.__instr.audio.play.length);
+  const before = await app.audioState();
+  const activeBefore = before.find((el) => el.paused === false && !el.error);
+  assert.ok(activeBefore, 'precondition: a clip is playing after the timer rings');
+
+  // 3.4s in, the old 3s interval would have restarted the clip back at 0.
+  await app.settle(3400);
+  const mid = await app.audioState();
+  const activeMid = mid.find((el) => el.paused === false && !el.error);
+  assert.ok(activeMid, 'the ring went silent mid-clip');
+  assert.ok(activeMid.currentTime > 3.2,
+    `clip restarted or stalled before finishing: currentTime=${activeMid.currentTime.toFixed(2)}s (was ${activeBefore.currentTime.toFixed(2)}s at ring start)`);
+  const playsMid = await app.page.evaluate(() => window.__instr.audio.play.length);
+  assert.equal(playsMid, playsAtStart, `the ring was restarted mid-clip (${playsAtStart} -> ${playsMid} play() calls before the clip could finish)`);
+
+  // Past the clip's end (7.8s) it should repeat on its own.
+  await app.settle(5200);
+  const later = await app.page.evaluate(() => window.__instr.audio.play.length);
+  assert.ok(later > playsAtStart, 'the ring never looped after the clip finished');
+
+  await click(app, '#startBtn', { force: true });
+});
+
 // ---------------------------------------------------------------------------
 // Regression: clock alignment + stopwatch fit
 // ---------------------------------------------------------------------------

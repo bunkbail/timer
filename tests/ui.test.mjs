@@ -134,7 +134,7 @@ test('A preset clicked while the alarm clock rings does not leave a silent alarm
 
     await app.sync();
     const playsWhileRinging = app.logs.audio.play.length;
-    await app.page.clock.fastForward(3_200); // proves the 3s beep loop is live before the preset
+    await app.page.clock.fastForward(5_400); // proves the ring loop is live before the preset (clip is 5s in this rig)
     await app.sync();
     const playsAfterOneLoop = app.logs.audio.play.length;
     assert.ok(
